@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>工程發包價差表</title>
+<meta name="claude:search" content="匯入 Excel 或 CSV 工程預算表，逐項輸入發包單價，自動計算價差、差異金額與總計，並支援儲存至 Google Sheet。">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4;--sheet:#fff;--ink:#14263f;--mute:#5b6b80;--line:#c9d3df;
+  --head:#1d4e89;--on:#fff;--fill:#fff6cc;--good:#13714c;--bad:#b3261e;
+  --accent:#1a73e8;--accent-hover:#1557b0;
+  color-scheme:light;box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme=light]){
+    --bg:#0e1826;--sheet:#152235;--ink:#e4ecf6;--mute:#97a8bf;--line:#2d405a;
+    --head:#24598f;--fill:#3a3718;--good:#62d3a2;--bad:#ff8f86;
+    --accent:#4f94f4;--accent-hover:#6aa5f7;
+    color-scheme:dark
+  }
+}
+:root[data-theme=dark]{
+  --bg:#0e1826;--sheet:#152235;--ink:#e4ecf6;--mute:#97a8bf;--line:#2d405a;
+  --head:#24598f;--fill:#3a3718;--good:#62d3a2;--bad:#ff8f86;
+  --accent:#4f94f4;--accent-hover:#6aa5f7;
+  color-scheme:dark
+}
+*{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:1100px;margin:auto;padding:20px 16px}
+h1{margin:0;font-size:26px}
+p{margin:4px 0 14px;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}
+button,.btn{
+  font:inherit;padding:8px 14px;border:1px solid var(--head);border-radius:4px;
+  background:var(--sheet);color:var(--ink);cursor:pointer;transition:opacity 0.15s, background 0.15s
+}
+button:hover:not(:disabled),.btn:hover{opacity:0.88}
+button:disabled{opacity:0.5;cursor:not-allowed}
+.btn{background:var(--head);color:var(--on)}
+.btn-gs{background:var(--good);color:#fff;border-color:var(--good)}
+.btn:focus-within,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #e0a100}
+dl{display:flex;flex-wrap:wrap;margin:0 0 14px;background:var(--sheet);border:2px solid var(--head)}
+dl div{flex:1 1 auto;padding:10px 14px;border:1px solid var(--line);min-width:max-content}
+dt{color:var(--mute);font-size:13px;white-space:nowrap}
+dd{margin:0;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+dd .sub-ping{display:block;font-size:13px;font-weight:500;color:var(--mute);margin-top:2px}
+.wrap{overflow-x:auto;background:var(--sheet);border:1px solid var(--line);border-radius:4px}
+table{width:100%;border-collapse:collapse;min-width:860px;font-variant-numeric:tabular-nums}
+th{background:var(--head);color:var(--on);font-weight:500}
+th,td{padding:7px 10px;border:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;position:sticky;left:0;min-width:150px;z-index:1}
+td:first-child{background:var(--sheet)}
+td input{width:110px;font:inherit;text-align:right;padding:4px 6px;background:var(--fill);color:var(--ink);border:1px solid var(--line);border-radius:2px}
+.good{color:var(--good);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+tr.group-row td{
+  background:#e8f0fe;font-weight:700;cursor:pointer;user-select:none;
+}
+tr.group-row td:first-child{
+  background:#e8f0fe;
+}
+tr.group-row:hover td{
+  filter:brightness(0.96);
+}
+tr.child-hidden{
+  display:none;
+}
+.toggle-icon{
+  display:inline-block;width:18px;font-size:12px;color:var(--head);margin-right:2px;
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme=light]) tr.group-row td,
+  :root:not([data-theme=light]) tr.group-row td:first-child{
+    background:#1e3452;
+  }
+}
+:root[data-theme=dark] tr.group-row td,
+:root[data-theme=dark] tr.group-row td:first-child{
+  background:#1e3452;
+}
+
+/* 設定面板樣式 */
+.settings-panel{
+  background:var(--sheet);border:1px solid var(--line);border-left:4px solid var(--head);
+  padding:12px 16px;margin-bottom:14px;border-radius:4px;display:flex;flex-wrap:wrap;gap:10px;align-items:center
+}
+.settings-panel label{font-weight:500;font-size:14px}
+.settings-panel input[type="url"],
+.settings-panel input[type="text"]{
+  flex:1;min-width:220px;padding:7px 10px;font:inherit;
+  border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)
+}
+/* 案別切換列樣式 */
+.project-bar{
+  background:var(--sheet);border:1px solid var(--line);border-radius:4px;
+  padding:10px 14px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center
+}
+.project-bar label{font-weight:700;color:var(--head);font-size:14px}
+.project-bar select{
+  font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:4px;
+  background:var(--bg);color:var(--ink);min-width:180px;font-weight:500
+}
+.project-bar input[type="number"]{
+  font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:4px;
+  background:var(--fill);color:var(--ink);width:120px;text-align:right;font-weight:500
+}
+.project-badge{
+  margin-left:auto;font-size:13px;color:var(--mute)
+}
+#msg{min-height:22px;font-weight:500}
+</style>
+</head>
+<body>
+<main>
+  <h1>工程發包價差表</h1>
+  <p>匯入預算表，在黃色欄位輸入發包單價。正數為節省，負數為超支。</p>
+
+  <!-- 案別管控列 -->
+  <div class="project-bar">
+    <label for="projectSelect">📁 目前案別：</label>
+    <select id="projectSelect"></select>
+    <button id="newProjectBtn">＋ 新增案別</button>
+    <button id="refreshProjects">🔄 同步案別清單</button>
+    <label for="floorAreaInput" style="margin-left:6px;">📐 總樓地板面積(坪)：</label>
+    <input type="number" id="floorAreaInput" step="any" min="0" placeholder="輸入坪數">
+    <span class="project-badge" id="projectBadge"></span>
+  </div>
+
+  <!-- 新增案別面板 -->
+  <div id="newProjectPanel" class="settings-panel" hidden>
+    <label for="newProjectName">新案別名稱：</label>
+    <input type="text" id="newProjectName" placeholder="例如：A棟新建工程、信義區裝修案">
+    <button id="confirmNewProject" class="btn">建立並切換</button>
+    <button id="cancelNewProject">取消</button>
+  </div>
+
+  <!-- 操作按鈕列 -->
+  <div class="bar">
+    <label class="btn">匯入預算表（Excel／CSV）<input class="sr" type="file" id="file" accept=".xlsx,.xls,.csv"></label>
+    <button id="demo">載入範例</button>
+    <button id="copy">複製結果（Excel）</button>
+    <button id="undo" hidden>復原上一份</button>
+    <button id="saveGs" class="btn-gs">☁️ 儲存至 Google Sheet</button>
+    <button id="loadGs">⬇️ 從 Sheet 讀取</button>
+    <button id="toggleCfg">⚙️ 設定網址</button>
+  </div>
+
+  <!-- Google Apps Script URL 設定面板 -->
+  <div id="cfgPanel" class="settings-panel" hidden>
+    <label for="gsUrl">Apps Script 網址：</label>
+    <input type="url" id="gsUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    <button id="saveCfg" class="btn">儲存網址</button>
+  </div>
+
+  <p id="msg" role="status"></p>
+  <dl id="sum"></dl>
+
+  <div class="wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>項目</th><th>單位</th><th>數量</th><th>預算單價</th>
+          <th>預算小計</th><th>發包單價</th><th>發包小計</th>
+          <th>價差</th><th>差異金額</th>
+        </tr>
+      </thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let rows = [], prev = null;
+
+// 常數與設定
+const STORAGE_KEY_URL = 'bid_gs_url';
+const STORAGE_KEY_DATA_PREFIX = 'bid_project_';
+const STORAGE_KEY_AREA_PREFIX = 'bid_area_';
+const STORAGE_KEY_PROJECTS = 'bid_projects_list';
+const STORAGE_KEY_CURRENT = 'bid_current_project';
+
+let projects = ['預設案別'];
+let currentProject = '預設案別';
+let floorArea = '';
+let collapsedGroups = {};
+// 數值與格式化工具
+const num = v => {
+  const s = String(v ?? '').replace(/[,\s$＄元]|NT/g, '');
+  return s === '' || isNaN(s) ? null : Number(s);
+};
+const fmt = n => n == null ? '—' : n.toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+const fmtInt = n => n == null ? '—' : Math.round(n).toLocaleString('zh-TW');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
+const cls = n => n > 0 ? 'good' : n < 0 ? 'bad' : '';
+const calc = r => {
+  const b = num(r.bid);
+  if (b == null) return {};
+  return { amt: b * r.qty, gap: r.price - b, diff: r.sub - b * r.qty };
+};
+const getGroupLetter = name => {
+  const nm = String(name ?? '').trim().toUpperCase();
+  const m = nm.match(/^W([A-EG])(?:\s|$)/);
+  return m ? m[1] : null;
+};
+// 計算指定字首 (如 A) 所有項目的預算小計合計與已發包差異金額合計
+const calcGroupTotals = letter => {
+  let subSum = 0, diffSum = 0, hasAnyDiff = false;
+  rows.forEach(r => {
+    const nm = String(r.name ?? '').trim().toUpperCase();
+    if (getGroupLetter(nm)) return; // 略過 WA~WE 本身
+    if (nm.startsWith(letter)) {
+      subSum += (Number(r.sub) || 0);
+      const c = calc(r);
+      if (c.diff != null) {
+        diffSum += c.diff;
+        hasAnyDiff = true;
+      }
+    }
+  });
+  return { sub: subSum, diff: hasAnyDiff ? diffSum : null };
+};
+const getItemGroupLetter = name => {
+  const nm = String(name ?? '').trim().toUpperCase();
+  if (getGroupLetter(nm)) return null;
+  const m = nm.match(/^([A-EG])/);
+  return m ? m[1] : null;
+};
+const setMsg = (text, isErr = false) => {
+  const el = $('msg');
+  el.textContent = text;
+  el.style.color = isErr ? 'var(--bad)' : 'var(--ink)';
+};
+
+// 本地暫存（依案別獨立儲存）
+function saveLocal() {
+  try {
+    localStorage.setItem(STORAGE_KEY_DATA_PREFIX + currentProject, JSON.stringify(rows));
+    localStorage.setItem(STORAGE_KEY_AREA_PREFIX + currentProject, String(floorArea ?? ''));
+    localStorage.setItem(STORAGE_KEY_PROJECTS, JSON.stringify(projects));
+    localStorage.setItem(STORAGE_KEY_CURRENT, currentProject);
+  } catch (e) {
+    console.warn('本地儲存失敗', e);
+  }
+}
+
+function loadLocal(projectName) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_DATA_PREFIX + projectName);
+    rows = raw ? JSON.parse(raw) : [];
+    floorArea = localStorage.getItem(STORAGE_KEY_AREA_PREFIX + projectName) || '';
+  } catch (e) {
+    rows = [];
+    floorArea = '';
+  }
+  const areaEl = $('floorAreaInput');
+  if (areaEl) areaEl.value = floorArea;
+  prev = null;
+  $('undo').hidden = true;
+  render();
+}
+
+function getGsUrl() {
+  return (localStorage.getItem(STORAGE_KEY_URL) || '').trim();
+}
+
+// 案別選單渲染
+function renderProjects() {
+  const sel = $('projectSelect');
+  if (!projects.includes(currentProject)) {
+    projects.push(currentProject);
+  }
+  sel.innerHTML = projects
+    .map(p => `<option value="${esc(p)}" ${p === currentProject ? 'selected' : ''}>${esc(p)}</option>`)
+    .join('');
+  $('projectBadge').textContent = `目前案別：${currentProject}（共 ${rows.length} 項）`;
+}
+
+// 表格渲染
+function render() {
+  $('body').innerHTML = rows.map((r, i) => {
+    const g = getGroupLetter(r.name);
+    if (g) {
+      const isCollapsed = !!collapsedGroups[g];
+      const icon = isCollapsed ? '▸' : '▾';
+      return `
+    <tr class="group-row" data-group="${g}" title="點擊以展開或收合 ${g} 類細項">
+      <td><span class="toggle-icon">${icon}</span>${esc(r.name)}</td>
+      <td>${esc(r.unit)}</td>
+      <td>${fmt(r.qty)}</td>
+      <td>${fmt(r.price)}</td>
+      <td></td>
+      <td style="text-align:center;color:var(--mute);font-weight:400;">—</td>
+      <td>—</td><td>—</td><td></td>
+    </tr>`;
+    }
+    const itemGroup = getItemGroupLetter(r.name);
+    const hiddenClass = (itemGroup && collapsedGroups[itemGroup]) ? 'child-hidden' : '';
+    return `
+    <tr class="${hiddenClass}" ${itemGroup ? `data-parent="${itemGroup}"` : ''}>
+      <td>${esc(r.name)}</td>
+      <td>${esc(r.unit)}</td>
+      <td>${fmt(r.qty)}</td>
+      <td>${fmt(r.price)}</td>
+      <td>${fmt(r.sub)}</td>
+      <td><input inputmode="decimal" data-i="${i}" value="${esc(r.bid)}" aria-label="${esc(r.name)} 發包單價"></td>
+      <td></td><td></td><td></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--mute);padding:20px;">尚無資料。請匯入預算表、按「載入範例」或「從 Sheet 讀取」。</td></tr>';
+
+  rows.forEach((_, i) => update(i));
+  totals();
+  $('projectBadge').textContent = `目前案別：${currentProject}（共 ${rows.length} 項）`;
+}
+
+function update(i) {
+  const rowEl = $('body').rows[i];
+  if (!rowEl) return;
+  const g = getGroupLetter(rows[i].name);
+  const td = rowEl.cells;
+  if (g) {
+    const gt = calcGroupTotals(g);
+    td[4].textContent = fmt(gt.sub);
+    td[8].textContent = fmt(gt.diff);
+    td[8].className = cls(gt.diff);
+    return;
+  }
+  const c = calc(rows[i]);
+  td[6].textContent = fmt(c.amt);
+  [[7, c.gap], [8, c.diff]].forEach(([k, v]) => {
+    td[k].textContent = fmt(v);
+    td[k].className = cls(v);
+  });
+}
+
+function updateGroups() {
+  rows.forEach((r, i) => {
+    if (getGroupLetter(r.name)) update(i);
+  });
+}
+
+function totals() {
+  let all = 0, done = 0, amt = 0, n = 0;
+  rows.forEach(r => {
+    if (getGroupLetter(r.name)) return; // 分類列不計入總計避免重複計算
+    all += r.sub;
+    const c = calc(r);
+    if (c.amt != null) {
+      done += r.sub;
+      amt += c.amt;
+      n++;
+    }
+  });
+  const d = done - amt;
+  const area = num(floorArea);
+  const perPing = val => (area && area > 0) ? `<span class="sub-ping">(${fmtInt(val / area)} 元/坪)</span>` : '';
+  const totalItems = rows.filter(r => !getGroupLetter(r.name)).length;
+  const pct = val => all ? `（${(val / all * 100).toFixed(1)}%）` : '';
+  $('sum').innerHTML = [
+    ['預算總額', fmtInt(all) + perPing(all)],
+    [`已發包金額（${n}/${totalItems} 項）`, fmtInt(amt) + pct(amt) + perPing(amt)],
+    [`未發包預算（${totalItems - n}/${totalItems} 項）`, fmtInt(all - done) + pct(all - done) + perPing(all - done)],
+    [d < 0 ? '差異金額（超支）' : '差異金額（節省）', fmtInt(d) + pct(d) + perPing(d), cls(d)]
+  ].map(([a, b, c]) => `<div><dt>${a}</dt><dd class="${c || ''}">${b}</dd></div>`).join('');
+}
+
+function loadRows(next) {
+  if (rows.length) {
+    prev = rows.map(r => ({ ...r }));
+    $('undo').hidden = false;
+  }
+  rows = next;
+  saveLocal();
+  render();
+}
+
+// 解析匯入的 Excel / CSV
+function parse(grid) {
+  const keys = { name: /項目|品名|名稱|說明|工項/, unit: /^單位$/, qty: /數量/, price: /單價/, sub: /小計|複價|金額|合價/ };
+  for (let h = 0; h < grid.length; h++) {
+    const head = grid[h].map(x => String(x ?? '').replace(/\s/g, '')), col = {};
+    for (const k in keys) {
+      col[k] = head.findIndex(x => keys[k].test(x) && !(k === 'name' && /項次/.test(x)));
+    }
+    if (col.name < 0 || col.qty < 0 || col.price < 0) continue;
+    return grid.slice(h + 1).map(g => {
+      const name = String(g[col.name] ?? '').trim(), qty = num(g[col.qty]), price = num(g[col.price]);
+      if (!name || qty == null || price == null || /^(合計|總計|小計)/.test(name)) return null;
+      return { name, unit: String(g[col.unit] ?? ''), qty, price, sub: num(g[col.sub]) ?? qty * price, bid: '' };
+    }).filter(Boolean);
+  }
+  return [];
+}
+
+// ---- 事件綁定 ----
+
+// 匯入預算表（Excel／CSV）
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const buf = await f.arrayBuffer();
+    let wb;
+    if (/\.csv$/i.test(f.name)) {
+      let t;
+      try {
+        t = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+      } catch (x) {
+        t = new TextDecoder('big5').decode(buf);
+      }
+      wb = XLSX.read(t, { type: 'string', raw: true });
+    } else {
+      wb = XLSX.read(buf);
+    }
+    let out = [];
+    for (const s of wb.SheetNames) {
+      out = parse(XLSX.utils.sheet_to_json(wb.Sheets[s], { header: 1, defval: '' }));
+      if (out.length) break;
+    }
+    if (!out.length) {
+      setMsg('找不到資料。請確認表頭包含「項目」「數量」「單價」。', true);
+    } else {
+      loadRows(out);
+      setMsg(`已匯入 ${out.length} 項至「${currentProject}」。`);
+    }
+  } catch (x) {
+    setMsg('無法讀取此檔案，請改存為 .xlsx 或 .csv 後再匯入。', true);
+  }
+  e.target.value = '';
+};
+
+// 表格內輸入發包單價即時計算
+$('body').oninput = e => {
+  const i = e.target.dataset.i;
+  if (i == null) return;
+  rows[i].bid = e.target.value;
+  update(+i);
+  updateGroups();
+  totals();
+  saveLocal();
+};
+
+// 點擊分類列（WA~WE, WG）展開／收合細項
+$('body').onclick = e => {
+  const tr = e.target.closest('tr.group-row');
+  if (!tr) return;
+  const g = tr.dataset.group;
+  if (!g) return;
+  collapsedGroups[g] = !collapsedGroups[g];
+  render();
+};
+
+// 新增案別面板開關與建立
+$('newProjectBtn').onclick = () => {
+  $('newProjectPanel').hidden = false;
+  $('newProjectName').focus();
+};
+$('cancelNewProject').onclick = () => {
+  $('newProjectPanel').hidden = true;
+  $('newProjectName').value = '';
+};
+$('confirmNewProject').onclick = () => {
+  const name = $('newProjectName').value.trim();
+  if (!name) {
+    setMsg('請輸入案別名稱。', true);
+    return;
+  }
+  if (!projects.includes(name)) projects.push(name);
+  currentProject = name;
+  $('newProjectName').value = '';
+  $('newProjectPanel').hidden = true;
+  renderProjects();
+  loadLocal(currentProject);
+  saveLocal();
+  setMsg(`已建立並切換至案別「${currentProject}」。`);
+};
+
+// 同步雲端案別清單
+$('refreshProjects').onclick = async () => {
+  const url = getGsUrl();
+  if (!url) {
+    $('cfgPanel').hidden = false;
+    setMsg('請先設定 Google Apps Script 網址！', true);
+    return;
+  }
+  setMsg('正在同步雲端案別清單...');
+  try {
+    const res = await fetch(`${url}?action=list`);
+    const data = await res.json();
+    if (data.status === 'success' && Array.isArray(data.projects)) {
+      projects = Array.from(new Set([...data.projects, ...projects]));
+      renderProjects();
+      saveLocal();
+      setMsg(`已同步 ${data.projects.length} 個雲端案別。`);
+    } else {
+      setMsg(data.message || '同步失敗。', true);
+    }
+  } catch (err) {
+    setMsg('連線失敗，請確認網址正確且部署權限已設為「所有人」。', true);
+  }
+};
+
+// 設定 Apps Script 網址面板
+$('toggleCfg').onclick = () => {
+  const panel = $('cfgPanel');
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) {
+    $('gsUrl').value = getGsUrl();
+    $('gsUrl').focus();
+  }
+};
+$('saveCfg').onclick = () => {
+  const url = $('gsUrl').value.trim();
+  localStorage.setItem(STORAGE_KEY_URL, url);
+  $('cfgPanel').hidden = true;
+  setMsg(url ? '已儲存 Google Apps Script 網址。' : '已清除網址。');
+};
+
+// 切換案別
+$('projectSelect').onchange = e => {
+  currentProject = e.target.value;
+  saveLocal();
+  loadLocal(currentProject);
+  setMsg(`已切換至案別「${currentProject}」`);
+};
+
+// 輸入總樓地板面積(坪)
+$('floorAreaInput').oninput = e => {
+  floorArea = e.target.value;
+  totals();
+  saveLocal();
+};
+
+// 載入範例
+$('demo').onclick = () => {
+  loadRows([
+    ['鋼筋 SD420W', '噸', 50, 26000],
+    ['預拌混凝土 210kgf/cm²', 'm³', 320, 2600],
+    ['模板組立', 'm²', 1800, 650]
+  ].map(([name, unit, qty, price]) => ({ name, unit, qty, price, sub: qty * price, bid: '' })));
+  setMsg(`已載入範例資料至「${currentProject}」。`);
+};
+
+// 復原上一份
+$('undo').onclick = () => {
+  if (!prev) return;
+  rows = prev;
+  prev = null;
+  $('undo').hidden = true;
+  saveLocal();
+  render();
+  setMsg('已復原上一份資料。');
+};
+
+// 複製結果
+$('copy').onclick = async () => {
+  const t = [
+    ['項目', '單位', '數量', '預算單價', '預算小計', '發包單價', '發包小計', '價差', '差異金額'],
+    ...rows.map(r => {
+      const g = getGroupLetter(r.name);
+      if (g) {
+        const gt = calcGroupTotals(g);
+        return [r.name, r.unit, r.qty, r.price, gt.sub, '', '', '', gt.diff ?? ''];
+      }
+      const c = calc(r);
+      return [r.name, r.unit, r.qty, r.price, r.sub, r.bid, c.amt ?? '', c.gap ?? '', c.diff ?? ''];
+    })
+  ].map(a => a.join('\t')).join('\n');
+  try {
+    await navigator.clipboard.writeText(t);
+    setMsg('已複製，可直接貼到 Excel。');
+  } catch (e) {
+    setMsg('瀏覽器不允許複製，請直接選取表格內容複製。', true);
+  }
+};
+
+// 儲存至 Google Sheet
+$('saveGs').onclick = async () => {
+  const url = getGsUrl();
+  if (!url) {
+    $('cfgPanel').hidden = false;
+    setMsg('請先設定 Google Apps Script 網址！', true);
+    return;
+  }
+  const btn = $('saveGs');
+  btn.disabled = true;
+  setMsg(`正在儲存「${currentProject}」至 Google Sheet...`);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ project: currentProject, floorArea: floorArea, rows })
+    });
+    const data = await res.json();
+    if (data.status === 'success') {
+      if (Array.isArray(data.projects)) {
+        projects = Array.from(new Set([...data.projects, ...projects]));
+        renderProjects();
+        saveLocal();
+      }
+      setMsg(data.message || `已成功儲存至 Google Sheet「${currentProject}」。`);
+    } else {
+      setMsg(data.message || '儲存失敗。', true);
+    }
+  } catch (err) {
+    setMsg('儲存失敗，請確認網址正確且部署權限已設為「所有人」。', true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// 從 Google Sheet 讀取
+$('loadGs').onclick = async () => {
+  const url = getGsUrl();
+  if (!url) {
+    $('cfgPanel').hidden = false;
+    setMsg('請先設定 Google Apps Script 網址！', true);
+    return;
+  }
+  const btn = $('loadGs');
+  btn.disabled = true;
+  setMsg(`正在從 Google Sheet 讀取「${currentProject}」...`);
+  try {
+    const sep = url.includes('?') ? '&' : '?';
+    const res = await fetch(`${url}${sep}project=${encodeURIComponent(currentProject)}`);
+    const data = await res.json();
+    if (data.status === 'success') {
+      if (Array.isArray(data.projects)) {
+        projects = Array.from(new Set([...data.projects, ...projects]));
+        renderProjects();
+      }
+      if (data.floorArea != null) {
+        floorArea = String(data.floorArea);
+        const areaEl = $('floorAreaInput');
+        if (areaEl) areaEl.value = floorArea;
+      }
+      loadRows(data.rows || []);
+      setMsg(`已從雲端讀取案別「${currentProject}」共 ${(data.rows || []).length} 項資料。`);
+    } else {
+      setMsg(data.message || '讀取失敗。', true);
+    }
+  } catch (err) {
+    setMsg('讀取失敗，請確認網址正確且部署權限已設為「所有人」。', true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// 初始化
+(function init() {
+  try {
+    const savedList = JSON.parse(localStorage.getItem(STORAGE_KEY_PROJECTS));
+    if (Array.isArray(savedList) && savedList.length > 0) projects = savedList;
+    const savedCur = localStorage.getItem(STORAGE_KEY_CURRENT);
+    if (savedCur) currentProject = savedCur;
+  } catch (e) {}
+
+  renderProjects();
+  loadLocal(currentProject);
+})();
+</script>
+</body>
+</html>
